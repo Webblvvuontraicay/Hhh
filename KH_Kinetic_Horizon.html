@@ -112,7 +112,7 @@ const levels=[
  {name:"FIRST HORIZON",speed:310,length:5200,bg:["#0b1536","#080918"],color:"#35e5ff",unlock:0,
   platforms:[[0,470,900],[1040,470,620],[1850,430,600],[2580,470,820],[3560,420,700],[4380,470,820]],
   spikes:[440,810,1450,1960,2230,2730,3410,4110,4750,5560,5910],
-  blocks:[[590,340,65,110],[1190,330,65,100],[1800,280,65,110],[2510,350,65,120],[3190,270,70,110],[3970,350,65,120],[4560,290,70,110],[5400,340,65,120]],[1320,340,65,70],[1950,300,70,90],[2700,350,60,120],[3450,320,70,80],[5050,330,65,90]],[1600,390,55,80],[2490,380,60,90],[3420,350,60,120],[4250,390,55,80]],[1600,390,55,80],[2490,380,60,90],[3420,350,60,120],[4250,390,55,80]],
+  blocks:[[590,340,65,110],[1190,330,65,100],[1800,280,65,110],[2510,350,65,120],[3190,270,70,110],[3970,350,65,120],[4560,290,70,110],[5400,340,65,120]],[1320,340,65,70],[1950,300,70,90],[2700,350,60,120],[3450,320,70,80],[5050,330,65,90]],[1600,390,55,80],[2490,380,60,90],[3420,350,60,120],[4250,390,55,80]],[1190,330,65,100],[1800,280,65,110],[2510,350,65,120],[3190,270,70,110],[3970,350,65,120],[4560,290,70,110],[5400,340,65,120]],[1320,340,65,70],[1950,300,70,90],[2700,350,60,120],[3450,320,70,80],[5050,330,65,90]],[1600,390,55,80],[2490,380,60,90],[3420,350,60,120],[4250,390,55,80]],[1600,390,55,80],[2490,380,60,90],[3420,350,60,120],[4250,390,55,80]],
   coins:[520,1120,1510,2020,2400,2920,3350,3820,4300,4680]},
  {name:"NEON RUSH",speed:330,length:5700,bg:["#26082f","#070718"],color:"#ff4fd8",unlock:1,
   platforms:[[0,470,650],[800,410,500],[1450,470,500],[2070,390,650],[2860,470,520],[3560,400,700],[4380,470,650],[5150,420,650]],
@@ -126,7 +126,17 @@ const levels=[
   coins:[270,760,1100,1390,1900,2350,2900,3400,4000,4450,4900,5350,5800]}
 ];
 
-let save=JSON.parse(localStorage.getItem("KH_SAVE")||'{"unlocked":1,"completed":0,"best":[0,0,0],"coins":0}');
+let save;
+try{
+  save=JSON.parse(localStorage.getItem("KH_SAVE")||"null")||{unlocked:1,completed:0,best:[0,0,0],coins:0};
+}catch(e){
+  save={unlocked:1,completed:0,best:[0,0,0],coins:0};
+}
+save.unlocked=Math.max(1,Math.min(levels.length,Number(save.unlocked)||1));
+save.completed=Math.max(0,Number(save.completed)||0);
+save.best=Array.isArray(save.best)?save.best.slice(0,levels.length):[0,0,0];
+while(save.best.length<levels.length)save.best.push(0);
+save.coins=Math.max(0,Number(save.coins)||0);
 let soundOn=true,shakeOn=true,game=null,audio=null;
 const skins=[
  {name:"CYAN",color:"#35e5ff",shape:"square",cost:0},
@@ -316,7 +326,17 @@ function loop(t){
 requestAnimationFrame(loop);
 
 /* UI */
-document.getElementById("playBtn").onclick=()=>{audioInit();buildLevel(Math.min(save.unlocked-1,0));hide("menu")};
+document.getElementById("playBtn").onclick=()=>{
+  try{
+    audioInit();
+    const first=Math.max(0,Math.min(Number(save.unlocked||1)-1,levels.length-1));
+    buildLevel(first);
+    hide("menu");
+  }catch(err){
+    console.error(err);
+    toast("Không thể mở game. Hãy tải lại trang.");
+  }
+};
 document.getElementById("levelsBtn").onclick=()=>{
  const grid=document.getElementById("levelGrid");grid.innerHTML="";
  levels.forEach((L,i)=>{
@@ -366,7 +386,10 @@ document.getElementById("pause").onclick=()=>{
 };
 document.getElementById("retryBtn").onclick=()=>{audioInit();buildLevel(game.level);hide("result")};
 document.getElementById("resultMenu").onclick=()=>{game=null;hide("result");document.getElementById("hud").classList.add("hidden");document.getElementById("pause").classList.add("hidden");document.getElementById("tap").classList.add("hidden");show("menu")};
-document.getElementById("nextBtn").onclick=()=>{const n=game.level+1;audioInit();buildLevel(n);hide("result")};
+document.getElementById("nextBtn").onclick=()=>{
+  const n=Math.min(game.level+1,levels.length-1);
+  audioInit();buildLevel(n);hide("result");
+};
 </script>
 </body>
 </html>
