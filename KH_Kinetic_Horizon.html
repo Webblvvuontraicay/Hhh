@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>K.H — Kinetic Horizon</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070816;color:#fff;font-family:Arial,Helvetica,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 25%,#18286b 0,#090b20 45%,#03040c 100%);z-index:10}
+.panel{width:min(92vw,560px);padding:30px 24px;border:1px solid rgba(255,255,255,.18);border-radius:24px;background:rgba(5,7,20,.82);box-shadow:0 25px 80px #0008;text-align:center;backdrop-filter:blur(10px)}
+.logo{font-size:clamp(64px,18vw,105px);font-weight:1000;letter-spacing:10px;line-height:.85;text-shadow:0 0 12px #36d9ff,0 0 45px #315cff;transform:skew(-8deg)}
+.sub{margin:16px 0 26px;color:#8feaff;letter-spacing:4px;font-size:12px}
+button{width:100%;margin:7px 0;padding:15px;border:1px solid #4ceaff55;border-radius:13px;background:linear-gradient(180deg,#1c5d87,#102c57);color:#fff;font-weight:900;font-size:16px;letter-spacing:1px;box-shadow:0 7px 20px #0006}
+button:active{transform:scale(.97)}
+button.secondary{background:#15182b}
+.hidden{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:4}
+#progressWrap{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:min(70vw,650px);height:12px;border:2px solid #fff5;border-radius:99px;background:#0008;overflow:hidden}
+#progress{height:100%;width:0;background:linear-gradient(90deg,#35e5ff,#b35cff,#ff4fd8);box-shadow:0 0 15px #35e5ff}
+#percent{position:absolute;top:30px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:bold}
+#levelName{position:absolute;left:15px;top:15px;font-weight:bold;text-shadow:0 2px 5px #000}
+#coinsHud{position:absolute;right:15px;top:15px}
+#tap{position:fixed;right:20px;bottom:20px;width:110px;height:110px;border-radius:50%;background:#36d9ff18;border:2px solid #72eaff66;color:#fff;z-index:5;font-size:13px;font-weight:bold;pointer-events:auto}
+#pause{position:fixed;left:15px;top:50px;width:48px;height:40px;border-radius:10px;background:#0007;color:#fff;border:1px solid #fff4;z-index:5;pointer-events:auto}
+#toast{position:fixed;left:50%;top:17%;transform:translateX(-50%);padding:10px 18px;border-radius:99px;background:#000b;border:1px solid #fff3;z-index:8;display:none;font-weight:bold}
+.levelGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:18px}
+.levelGrid button{margin:0;min-height:85px}
+.levelGrid small{display:block;color:#a9b2d8;margin-top:6px}
+.stat{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #fff1;color:#ccd3ee}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="menu" class="screen">
+  <div class="panel">
+    <div class="logo">K.H</div>
+    <div class="sub">KINETIC HORIZON</div>
+    <button id="playBtn">▶ PLAY</button>
+    <button id="levelsBtn">◈ LEVELS</button>
+    <button id="profileBtn" class="secondary">★ PROFILE</button>
+    <button id="settingsBtn" class="secondary">⚙ SETTINGS</button>
+  </div>
+</div>
+
+<div id="levels" class="screen hidden">
+  <div class="panel">
+    <h2>SELECT LEVEL</h2>
+    <div id="levelGrid" class="levelGrid"></div>
+    <button id="levelsBack" class="secondary">BACK</button>
+  </div>
+</div>
+
+<div id="profile" class="screen hidden">
+  <div class="panel">
+    <h2>★ PROFILE</h2>
+    <div class="stat"><span>Levels completed</span><b id="statCompleted">0</b></div>
+    <div class="stat"><span>Best progress</span><b id="statBest">0%</b></div>
+    <div class="stat"><span>Coins</span><b id="statCoins">0</b></div>
+    <button id="profileBack" class="secondary">BACK</button>
+  </div>
+</div>
+
+<div id="settings" class="screen hidden">
+  <div class="panel">
+    <h2>⚙ SETTINGS</h2>
+    <button id="soundBtn">SOUND: ON</button>
+    <button id="shakeBtn">SCREEN SHAKE: ON</button>
+    <button id="settingsBack" class="secondary">BACK</button>
+  </div>
+</div>
+
+<div id="result" class="screen hidden">
+  <div class="panel">
+    <h1 id="resultTitle">LEVEL COMPLETE!</h1>
+    <p id="resultText"></p>
+    <button id="nextBtn">NEXT LEVEL</button>
+    <button id="retryBtn">↻ RETRY</button>
+    <button id="resultMenu" class="secondary">MENU</button>
+  </div>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="levelName">LEVEL 01 — FIRST HORIZON</div>
+  <div id="coinsHud">🪙 0</div>
+  <div id="progressWrap"><div id="progress"></div></div>
+  <div id="percent">0%</div>
+</div>
+<button id="pause" class="hidden">Ⅱ</button>
+<button id="tap" class="hidden">JUMP</button>
+<div id="toast"></div>
+
+<script>
+const canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+let W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio,2);
+function resize(){W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+"px";canvas.style.height=H+"px";ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener("resize",resize);resize();
+
+const levels=[
+ {name:"FIRST HORIZON",speed:310,length:5200,bg:["#0b1536","#080918"],color:"#35e5ff",unlock:0,
+  platforms:[[0,470,900],[1040,470,620],[1850,430,600],[2580,470,820],[3560,420,700],[4380,470,820]],
+  spikes:[720,790,1210,1270,1990,2050,2300,2700,2760,3310,3670,3730,4100,4450,4510,4800],
+  blocks:[[950,400,55,70],[1600,390,55,80],[2490,380,60,90],[3420,350,60,120],[4250,390,55,80]],
+  coins:[520,1120,1510,2020,2400,2920,3350,3820,4300,4680]},
+ {name:"NEON RUSH",speed:350,length:5700,bg:["#26082f","#070718"],color:"#ff4fd8",unlock:1,
+  platforms:[[0,470,650],[800,410,500],[1450,470,500],[2070,390,650],[2860,470,520],[3560,400,700],[4380,470,650],[5150,420,650]],
+  spikes:[510,570,890,1180,1530,1590,2160,2220,2450,2930,3000,3650,3710,3970,4450,4510,5250,5320],
+  blocks:[[690,330,65,80],[1320,340,65,70],[1950,300,70,90],[2700,350,60,120],[3450,320,70,80],[5050,330,65,90]],
+  coins:[360,900,1260,1510,2260,2640,3180,3680,4200,4760,5360]},
+ {name:"DARK CIRCUIT",speed:385,length:6200,bg:["#061f20","#05050d"],color:"#54ff9b",unlock:2,
+  platforms:[[0,470,560],[700,430,520],[1320,470,450],[1880,390,600],[2600,470,500],[3260,380,650],[4050,470,450],[4650,400,700],[5500,470,700]],
+  spikes:[430,780,840,1420,1480,1940,2000,2230,2700,2760,3380,3440,4100,4160,4740,4800,5550,5610,5900],
+  blocks:[[590,340,65,130],[1190,330,65,100],[1800,280,65,110],[2510,350,65,120],[3190,270,70,110],[3970,350,65,120],[4560,290,70,110],[5400,340,65,120]],
+  coins:[270,760,1100,1390,1900,2350,2900,3400,4000,4450,4900,5350,5800]}
+];
+
+let save=JSON.parse(localStorage.getItem("KH_SAVE")||'{"unlocked":1,"completed":0,"best":[0,0,0],"coins":0}');
+let soundOn=true,shakeOn=true,game=null,audio=null;
+
+function saveData(){localStorage.setItem("KH_SAVE",JSON.stringify(save))}
+function show(id){document.querySelectorAll(".screen").forEach(x=>x.classList.add("hidden"));document.getElementById(id).classList.remove("hidden")}
+function hide(id){document.getElementById(id).classList.add("hidden")}
+function toast(t){const e=document.getElementById("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",1300)}
+
+function audioInit(){
+ if(!soundOn)return;
+ if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();
+ if(audio.state==="suspended")audio.resume();
+}
+function beep(freq=440,dur=.08,type="square",gain=.05){
+ if(!soundOn)return;audioInit();if(!audio)return;
+ const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=freq;
+ g.gain.setValueAtTime(gain,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur);
+ o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+dur);
+}
+function jumpSound(){beep(520,.07,"square",.07);setTimeout(()=>beep(780,.06,"square",.045),35)}
+function deathSound(){beep(90,.3,"sawtooth",.16);setTimeout(()=>beep(45,.35,"sawtooth",.1),100)}
+function coinSound(){beep(900,.08,"sine",.08);setTimeout(()=>beep(1300,.12,"sine",.05),60)}
+
+function buildLevel(index){
+ const L=levels[index];
+ game={level:index,x:70,y:0,vy:0,ground:false,dead:false,won:false,paused:false,
+       camera:0,coins:0,collected:new Set(),particles:[],trail:[],start:performance.now()};
+ game.y=360;
+ document.getElementById("levelName").textContent=`LEVEL ${String(index+1).padStart(2,"0")} — ${L.name}`;
+ document.getElementById("hud").classList.remove("hidden");
+ document.getElementById("pause").classList.remove("hidden");
+ document.getElementById("tap").classList.remove("hidden");
+}
+
+function jump(){
+ if(!game||game.dead||game.won||game.paused)return;
+ if(game.ground){game.vy=-710;game.ground=false;jumpSound();spawnBurst(game.x,game.y+24,10)}
+}
+
+function rectCollision(px,py,sizeX,sizeY,r){
+ return px+sizeX/2>r[0]&&px-sizeX/2<r[0]+r[2]&&py+sizeY/2>r[1]&&py-sizeY/2<r[1]+r[3];
+}
+function update(dt){
+ if(!game||game.dead||game.won||game.paused)return;
+ const L=levels[game.level],speed=L.speed;
+ game.x+=speed*dt;
+ game.vy+=1850*dt;game.y+=game.vy*dt;
+ game.ground=false;
+
+ for(const p of L.platforms){
+   const top=p[1],left=p[0],right=p[0]+p[2];
+   if(game.x+19>left&&game.x-19<right&&game.y+25>=top&&game.y+25<=top+35&&game.vy>=0){
+     game.y=top-25;game.vy=0;game.ground=true;
+   }
+ }
+ for(const b of L.blocks){
+   if(rectCollision(game.x,game.y,38,50,[b[0],b[1],b[2],b[3]])){die();return}
+ }
+ for(let i=0;i<L.spikes.length;i++){
+   const sx=L.spikes[i];
+   if(Math.abs(game.x-sx)<23){
+     const platform=nearestPlatform(sx);
+     if(platform && game.y+25>platform[1]-40){die();return}
+   }
+ }
+ if(game.y>H+200){die();return}
+ for(let i=0;i<L.coins.length;i++){
+   if(game.collected.has(i))continue;
+   const cx=L.coins[i], cy=nearestPlatform(cx)?.[1]-72||350;
+   if(Math.hypot(game.x-cx,game.y-cy)<42){
+     game.collected.add(i);game.coins++;save.coins++;saveData();coinSound();spawnBurst(cx,cy,18);
+   }
+ }
+ game.camera=Math.max(0,game.x-W*.25);
+ if(game.x>=L.length){win();return}
+ const pct=Math.min(100,Math.floor(game.x/L.length*100));
+ document.getElementById("progress").style.width=pct+"%";
+ document.getElementById("percent").textContent=pct+"%";
+ save.best[game.level]=Math.max(save.best[game.level]||0,pct);saveData();
+ game.trail.push({x:game.x,y:game.y,t:.28});if(game.trail.length>18)game.trail.shift();
+ updateParticles(dt);
+}
+function nearestPlatform(x){
+ let best=null,dist=9999;
+ for(const p of levels[game.level].platforms){if(x>=p[0]-20&&x<=p[0]+p[2]+20){const d=Math.abs(x-(p[0]+p[2]/2));if(d<dist){dist=d;best=p}}}
+ return best;
+}
+function die(){
+ if(game.dead)return;game.dead=true;deathSound();spawnBurst(game.x,game.y,35);
+ if(shakeOn)game.shake=.45;
+ setTimeout(()=>{
+   document.getElementById("resultTitle").textContent="CRASH!";
+   document.getElementById("resultText").textContent=`Bạn đạt ${Math.floor(game.x/levels[game.level].length*100)}% • 🪙 ${game.coins}`;
+   document.getElementById("nextBtn").classList.add("hidden");
+   show("result");
+ },450);
+}
+function win(){
+ game.won=true;save.completed=Math.max(save.completed,game.level+1);
+ save.unlocked=Math.max(save.unlocked,Math.min(levels.length,game.level+2));saveData();
+ beep(660,.12,"square",.08);setTimeout(()=>beep(990,.2,"sine",.08),120);
+ document.getElementById("resultTitle").textContent="LEVEL COMPLETE!";
+ document.getElementById("resultText").textContent=`${levels[game.level].name} hoàn thành • 🪙 ${game.coins}`;
+ document.getElementById("nextBtn").classList.toggle("hidden",game.level>=levels.length-1);
+ show("result");
+}
+function spawnBurst(x,y,n){
+ if(!game)return;
+ for(let i=0;i<n;i++)game.particles.push({x,y,vx:(Math.random()-.5)*500,vy:(Math.random()-.5)*500,life:.5+Math.random()*.5});
+}
+function updateParticles(dt){
+ for(const p of game.particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=500*dt;p.life-=dt}
+ game.particles=game.particles.filter(p=>p.life>0);
+ for(const t of game.trail)t.t-=dt;game.trail=game.trail.filter(t=>t.t>0);
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ const L=game?levels[game.level]:levels[0];
+ const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,L.bg[0]);g.addColorStop(1,L.bg[1]);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ drawStars();
+ if(!game)return;
+ ctx.save();
+ let shakeX=0,shakeY=0;
+ if(game.shake>0){game.shake-=1/60;shakeX=(Math.random()-.5)*18;shakeY=(Math.random()-.5)*18}
+ ctx.translate(-game.camera+shakeX,shakeY);
+ drawGrid(L);
+ for(const p of L.platforms)drawPlatform(p,L.color);
+ for(const b of L.blocks)drawBlock(b,L.color);
+ for(let i=0;i<L.spikes.length;i++)drawSpike(L.spikes[i],nearestPlatform(L.spikes[i]),L.color);
+ for(let i=0;i<L.coins.length;i++)if(!game.collected.has(i))drawCoin(L.coins[i],nearestPlatform(L.coins[i]),L.color);
+ for(const p of game.trail){ctx.globalAlpha=Math.max(0,p.t/.28);drawPlayer(p.x,p.y,L.color,.55)}ctx.globalAlpha=1;
+ drawPlayer(game.x,game.y,L.color,1);
+ for(const p of game.particles){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=L.color;ctx.fillRect(p.x-3,p.y-3,6,6)}ctx.globalAlpha=1;
+ ctx.restore();
+}
+function drawStars(){
+ for(let i=0;i<45;i++){const x=(i*173)%W,y=(i*79)%H;ctx.fillStyle="#ffffff44";ctx.fillRect(x,y,2,2)}
+}
+function drawGrid(L){
+ ctx.strokeStyle=L.color+"18";ctx.lineWidth=1;
+ const start=Math.floor(game.camera/80)*80;
+ for(let x=start;x<game.camera+W+160;x+=80){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+ for(let y=70;y<H;y+=70){ctx.beginPath();ctx.moveTo(game.camera,y);ctx.lineTo(game.camera+W,y);ctx.stroke()}
+}
+function drawPlatform(p,color){
+ const [x,y,w]=p;ctx.fillStyle="#10182b";ctx.fillRect(x,y,w,H-y+100);ctx.fillStyle=color;ctx.shadowBlur=12;ctx.shadowColor=color;ctx.fillRect(x,y,w,5);ctx.shadowBlur=0;
+}
+function drawBlock(b,color){
+ const [x,y,w,h]=b;ctx.fillStyle="#16233d";ctx.fillRect(x,y,w,h);ctx.strokeStyle=color;ctx.lineWidth=3;ctx.strokeRect(x+2,y+2,w-4,h-4);
+ ctx.fillStyle=color;ctx.globalAlpha=.15;ctx.fillRect(x+8,y+8,w-16,h-16);ctx.globalAlpha=1;
+}
+function drawSpike(x,p,color){
+ if(!p)return;const y=p[1];ctx.beginPath();ctx.moveTo(x-24,y);ctx.lineTo(x,y-46);ctx.lineTo(x+24,y);ctx.closePath();ctx.fillStyle="#ff355f";ctx.shadowColor="#ff174f";ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;
+}
+function drawCoin(x,p,color){
+ if(!p)return;const y=p[1]-72;ctx.beginPath();ctx.arc(x,y,14,0,Math.PI*2);ctx.strokeStyle="#ffe45c";ctx.lineWidth=5;ctx.shadowColor="#ffe45c";ctx.shadowBlur=15;ctx.stroke();ctx.shadowBlur=0;
+}
+function drawPlayer(x,y,color,a){
+ ctx.globalAlpha=a;ctx.save();ctx.translate(x,y);ctx.rotate(game&&game.ground?0:game.vy*.0007);
+ ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=20;ctx.fillRect(-22,-25,44,44);ctx.shadowBlur=0;
+ ctx.fillStyle="#06101c";ctx.fillRect(-9,-12,7,7);ctx.fillRect(4,-12,7,7);
+ ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.strokeRect(-22,-25,44,44);
+ ctx.restore();ctx.globalAlpha=1;
+}
+function loop(t){
+ const dt=Math.min(.033,(t-(loop.last||t))/1000);loop.last=t;update(dt);draw();requestAnimationFrame(loop)
+}
+requestAnimationFrame(loop);
+
+/* UI */
+document.getElementById("playBtn").onclick=()=>{audioInit();buildLevel(Math.min(save.unlocked-1,0));hide("menu")};
+document.getElementById("levelsBtn").onclick=()=>{
+ const grid=document.getElementById("levelGrid");grid.innerHTML="";
+ levels.forEach((L,i)=>{
+   const b=document.createElement("button");const unlocked=i<save.unlocked;
+   b.disabled=!unlocked;b.innerHTML=`${String(i+1).padStart(2,"0")} — ${L.name}<small>${unlocked?`BEST ${save.best[i]||0}%`:"🔒 LOCKED"}</small>`;
+   if(unlocked)b.onclick=()=>{audioInit();buildLevel(i);hide("levels")};grid.appendChild(b);
+ });show("levels")
+};
+document.getElementById("profileBtn").onclick=()=>{
+ document.getElementById("statCompleted").textContent=save.completed;
+ document.getElementById("statBest").textContent=Math.max(...save.best,0)+"%";
+ document.getElementById("statCoins").textContent=save.coins;show("profile")
+};
+document.getElementById("settingsBtn").onclick=()=>show("settings");
+document.getElementById("levelsBack").onclick=()=>show("menu");
+document.getElementById("profileBack").onclick=()=>show("menu");
+document.getElementById("settingsBack").onclick=()=>show("menu");
+document.getElementById("soundBtn").onclick=()=>{soundOn=!soundOn;document.getElementById("soundBtn").textContent="SOUND: "+(soundOn?"ON":"OFF");if(soundOn)audioInit()};
+document.getElementById("shakeBtn").onclick=()=>{shakeOn=!shakeOn;document.getElementById("shakeBtn").textContent="SCREEN SHAKE: "+(shakeOn?"ON":"OFF")};
+document.getElementById("tap").addEventListener("pointerdown",e=>{e.preventDefault();audioInit();jump()});
+addEventListener("pointerdown",e=>{if(game&&!game.dead&&!game.won&&!game.paused&&e.target===canvas){audioInit();jump()}});
+addEventListener("keydown",e=>{if([" ","ArrowUp","w"].includes(e.key)){e.preventDefault();audioInit();jump()}});
+document.getElementById("pause").onclick=()=>{
+ if(!game)return;game.paused=!game.paused;document.getElementById("pause").textContent=game.paused?"▶":"Ⅱ";toast(game.paused?"PAUSED":"RESUME")
+};
+document.getElementById("retryBtn").onclick=()=>{audioInit();buildLevel(game.level);hide("result")};
+document.getElementById("resultMenu").onclick=()=>{game=null;hide("result");document.getElementById("hud").classList.add("hidden");document.getElementById("pause").classList.add("hidden");document.getElementById("tap").classList.add("hidden");show("menu")};
+document.getElementById("nextBtn").onclick=()=>{const n=game.level+1;audioInit();buildLevel(n);hide("result")};
+</script>
+</body>
+</html>
