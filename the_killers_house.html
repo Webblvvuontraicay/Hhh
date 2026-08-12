@@ -29,6 +29,13 @@ button{border:0;border-radius:12px;padding:13px 22px;background:#eee;color:#111;
 #flash{right:24px;bottom:30px}
 #lookZone{position:absolute;right:0;top:0;width:62%;height:70%;pointer-events:auto}
 #instructions{font-size:12px;color:#aaa}
+
+#jumpscare{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;flex-direction:column;z-index:30;pointer-events:none}
+#jumpscare.show{display:flex;animation:jsflash .9s linear}
+.js-face{font-size:min(42vw,360px);filter:drop-shadow(0 0 18px #f00);transform:scale(.3);animation:jsgrow .8s ease-out forwards}
+.js-text{font-size:clamp(28px,8vw,80px);font-weight:900;letter-spacing:12px;color:#f22;text-shadow:0 0 20px #f00}
+@keyframes jsgrow{to{transform:scale(1.15)}}
+@keyframes jsflash{0%,10%,30%{background:#fff}11%,31%,100%{background:#000}}
 </style>
 </head>
 <body>
@@ -36,7 +43,7 @@ button{border:0;border-radius:12px;padding:13px 22px;background:#eee;color:#111;
   <div class="panel">
     <h1>THE KILLER'S HOUSE</h1>
     <p>Bạn tỉnh dậy trong một căn nhà bị khóa. Tìm <b>chìa khóa</b>, mở cửa thoát và tránh tên sát nhân.</p>
-    <p id="instructions">iPad/điện thoại: joystick trái để đi • kéo màn hình bên phải để nhìn • TƯƠNG TÁC để nhặt/mở • CHẠY để chạy • ĐÈN để bật/tắt.</p>
+    <p id="instructions">iPad/điện thoại: joystick trái để đi • kéo màn hình bên phải để nhìn • TƯƠNG TÁC để nhặt/mở • CHẠY để chạy thật nhanh • ĐÈN để bật/tắt • Đừng để hắn đến quá gần.</p>
     <button id="startBtn">BẮT ĐẦU</button>
   </div>
 </div>
@@ -50,7 +57,7 @@ button{border:0;border-radius:12px;padding:13px 22px;background:#eee;color:#111;
 </div>
 
 <div id="ui">
-  <div id="danger"></div>
+  <div id="danger"></div><div id="jumpscare"><div class="js-face">☠</div><div class="js-text">RUN.</div></div>
   <div id="crosshair"></div>
   <div id="status">❤️ 100<br>🔑 Chìa khóa: 0/1<br>🔋 Pin: 100%</div>
   <div id="objective">MỤC TIÊU<br>Đi tìm chìa khóa và thoát khỏi cửa chính.</div>
@@ -67,8 +74,8 @@ button{border:0;border-radius:12px;padding:13px 22px;background:#eee;color:#111;
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x020202);
-scene.fog = new THREE.FogExp2(0x050505, 0.045);
+scene.background = new THREE.Color(0x101218);
+scene.fog = new THREE.FogExp2(0x101218, 0.028);
 
 const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, .05, 80);
 camera.rotation.order = "YXZ";
@@ -186,35 +193,53 @@ for(let i=0;i<10;i++){
 }
 
 /* Lighting */
-scene.add(new THREE.AmbientLight(0x303030,.32));
-const ceiling=new THREE.PointLight(0xffd6aa,1.0,10);
+scene.add(new THREE.HemisphereLight(0x9fb7d8,0x241b16,0.72));
+scene.add(new THREE.AmbientLight(0x707070,.52));
+const ceiling=new THREE.PointLight(0xffd6aa,2.0,13);
 ceiling.position.set(0,3.4,2);ceiling.castShadow=true;scene.add(ceiling);
 const redLight=new THREE.PointLight(0xaa0000,1.5,8);
 redLight.position.set(7,2.5,-7);scene.add(redLight);
 
-const flashlight=new THREE.SpotLight(0xffffff,2.2,18,Math.PI/7,.65,1.5);
+const flashlight=new THREE.SpotLight(0xffffff,6.5,24,Math.PI/6,.38,1.2);
 flashlight.castShadow=true;
+flashlight.shadow.mapSize.set(1024,1024);
 flashlight.position.set(0,0,0);
 scene.add(flashlight);
 scene.add(flashlight.target);
 
-/* Enemy model */
+
+for(const pos of [[-7,2.8,6],[7,2.8,6],[-7,2.8,-6],[7,2.8,-6],[0,2.8,-7]]){
+  const l=new THREE.PointLight(0xffe6c4,1.25,7); l.position.set(...pos); scene.add(l);
+}
+
+/* Enemy model: tall masked killer */
 const enemyGroup=new THREE.Group();
-const body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,1.05,6,12),mat(0x171717));
-body.position.y=1.05;body.castShadow=true;enemyGroup.add(body);
-const head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),mat(0x777777));
-head.position.y=1.85;head.castShadow=true;enemyGroup.add(head);
-const eyeMat=new THREE.MeshBasicMaterial({color:0xff1111});
-for(const x of [-.12,.12]){
-  const eye=new THREE.Mesh(new THREE.SphereGeometry(.045,8,8),eyeMat);
-  eye.position.set(x,1.88,.31);enemyGroup.add(eye);
+const darkMat=mat(0x080808), skinMat=mat(0x77716b), clothMat=mat(0x171313);
+const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.48,1.35,8,16),clothMat);
+torso.position.y=1.28; torso.scale.set(1.05,1.15,.72); torso.castShadow=true; enemyGroup.add(torso);
+const coat=new THREE.Mesh(new THREE.CylinderGeometry(.64,.82,1.65,10),darkMat);
+coat.position.y=.95; coat.castShadow=true; enemyGroup.add(coat);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.39,20,16),skinMat);
+head.position.y=2.35; head.scale.set(.88,1.12,.82); head.castShadow=true; enemyGroup.add(head);
+const hood=new THREE.Mesh(new THREE.SphereGeometry(.46,16,12,0,Math.PI*2,0,Math.PI*.62),darkMat);
+hood.position.y=2.43; hood.scale.set(1.08,.9,1.0); enemyGroup.add(hood);
+const eyeMat=new THREE.MeshBasicMaterial({color:0xff0000});
+for(const x of [-.14,.14]){
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.055,10,8),eyeMat);
+  eye.position.set(x,2.38,.345); enemyGroup.add(eye);
 }
-const armMat=mat(0x101010);
-for(const x of [-.55,.55]){
-  const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.11,.75,5,8),armMat);
-  arm.position.set(x,1.05,0);arm.rotation.z=x>0?-0.12:0.12;enemyGroup.add(arm);
+const mouth=new THREE.Mesh(new THREE.BoxGeometry(.34,.035,.025),new THREE.MeshBasicMaterial({color:0x050505}));
+mouth.position.set(0,2.17,.36); enemyGroup.add(mouth);
+for(const x of [-.62,.62]){
+  const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.92,6,10),darkMat);
+  arm.position.set(x,1.2,0); arm.rotation.z=x>0?-.12:.12; arm.castShadow=true; enemyGroup.add(arm);
+  const hand=new THREE.Mesh(new THREE.SphereGeometry(.16,12,10),skinMat);
+  hand.position.set(x*1.03,.55,.02); hand.castShadow=true; enemyGroup.add(hand);
 }
+const blade=new THREE.Mesh(new THREE.BoxGeometry(.08,.65,.05),new THREE.MeshStandardMaterial({color:0xaaaaaa,metalness:.8,roughness:.2}));
+blade.position.set(.82,.65,.22); blade.rotation.z=-.15; enemyGroup.add(blade);
 enemyGroup.position.copy(enemy.pos);
+enemyGroup.visible=true;
 scene.add(enemyGroup);
 
 function showMessage(t,ms=1800){
@@ -264,19 +289,19 @@ function interact(){
   if(!best || bestD>2.1){showMessage("Không có gì để tương tác.");return}
   const type=best.userData.type;
   if(type==="key"){
-    player.key=true;best.visible=false;showMessage("Bạn đã nhặt được chìa khóa!");
+    player.key=true;best.visible=false;tone(660,.12,"square",.12);tone(880,.18,"sine",.08);showMessage("Bạn đã nhặt được chìa khóa!");
     updateUI(); return;
   }
   if(type==="lockedDoor"){
     if(!best.userData.open){
       best.userData.open=true;best.visible=false;
       const idx=solids.findIndex(s=>s.mesh===best);if(idx>=0)solids.splice(idx,1);
-      showMessage("Cánh cửa đã mở.");
+      tone(160,.2,"sawtooth",.1);showMessage("Cánh cửa đã mở.");
     }
     return;
   }
   if(type==="exit"){
-    if(!player.key){showMessage("Cửa chính bị khóa. Bạn cần chìa khóa!");return}
+    if(!player.key){tone(90,.18,"square",.08);showMessage("Cửa chính bị khóa. Bạn cần chìa khóa!");return}
     win();
   }
 }
@@ -298,7 +323,7 @@ function enemyUpdate(dt){
   const d=distanceXZ(enemy.pos,player.pos);
   const playerSpeed=player.running?3.7:2.15;
 
-  if(d<4.5){
+  if(d<7.5 || (player.running && d<11)){
     enemy.state="chase";enemy.target=player.pos.clone();enemy.alert=Math.min(1,enemy.alert+dt*2);
   }else if(enemy.state==="chase" && d>9){
     enemy.state="patrol";enemy.alert=0;
@@ -310,7 +335,7 @@ function enemyUpdate(dt){
     if(dist<.5)patrolIndex=(patrolIndex+1)%patrol.length;
     else seek(enemy.pos,p,enemy.speed,dt);
   }else{
-    seek(enemy.pos,player.pos,2.0+(player.running?1.0:0),dt);
+    seek(enemy.pos,player.pos,2.75+(player.running?1.25:0),dt);
   }
 
   const targetYaw=Math.atan2(player.pos.x-enemy.pos.x,player.pos.z-enemy.pos.z);
@@ -318,8 +343,9 @@ function enemyUpdate(dt){
   enemyGroup.position.copy(enemy.pos);
   enemyGroup.rotation.y=enemy.yaw;
 
-  const chase=d<7;
-  document.getElementById("danger").style.opacity=chase?Math.min(.75,(7-d)/4):0;
+  const chase=d<9;
+  document.getElementById("danger").style.opacity=chase?Math.min(.82,(9-d)/4):0;
+  maybeScare(d,dt);
 
   if(d<1.25){
     player.health-=28*dt;
@@ -394,12 +420,18 @@ function updatePlayer(dt){
   let x=move.x,y=move.y;
   if(keys["a"])x-=1;if(keys["d"])x+=1;if(keys["w"])y-=1;if(keys["s"])y+=1;
   const len=Math.hypot(x,y);if(len>1){x/=len;y/=len}
-  const speed=player.running?3.7:2.15;
+  const speed=player.running?5.2:2.45;
   movePlayer(x*speed*dt,y*speed*dt);
+
+  if((Math.abs(x)+Math.abs(y))>.15){
+    footTimer-=dt;
+    if(footTimer<=0){footsteps();footTimer=player.running?.28:.52;}
+  }
 
   if(player.flashlight){
     player.battery=Math.max(0,player.battery-dt*.8);
     if(player.battery<=0)player.flashlight=false;
+  flashlight.intensity=player.flashlight?6.5:0;
   }
   camera.position.copy(player.pos);
   camera.rotation.set(player.pitch,player.yaw,0);
@@ -417,6 +449,47 @@ function updatePlayer(dt){
     hint.textContent=t==="key"?"TƯƠNG TÁC • Nhặt chìa khóa":t==="exit"?"TƯƠNG TÁC • Mở cửa thoát":"TƯƠNG TÁC • Mở cửa";
   }else hint.style.display="none";
   updateUI();
+}
+
+
+/* Procedural horror audio: works without external sound files */
+let audioCtx=null, masterGain=null, heartbeatTimer=null;
+function initAudio(){
+  if(audioCtx) return;
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  masterGain=audioCtx.createGain(); masterGain.gain.value=.22; masterGain.connect(audioCtx.destination);
+  startAmbient();
+}
+function tone(freq,dur,type="sine",gain=.08){
+  if(!audioCtx)return;
+  const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+  o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(gain,audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);
+  o.connect(g);g.connect(masterGain);o.start();o.stop(audioCtx.currentTime+dur);
+}
+function startAmbient(){
+  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type="sine";o.frequency.value=43;g.gain.value=.025;o.connect(g);g.connect(masterGain);o.start();
+}
+function footsteps(){
+  if(!audioCtx)return;
+  tone(player.running?72:58,.07,"triangle",.07);
+}
+function scareSound(){
+  if(!audioCtx)return;
+  tone(55,.7,"sawtooth",.28); setTimeout(()=>tone(120,.45,"sawtooth",.22),90);
+}
+let footTimer=0, scareCooldown=0, lastDanger=false;
+function maybeScare(d,dt){
+  scareCooldown=Math.max(0,scareCooldown-dt);
+  if(d<3.2 && scareCooldown<=0){
+    scareCooldown=10;
+    const js=document.getElementById("jumpscare");
+    js.classList.remove("show"); void js.offsetWidth; js.classList.add("show");
+    scareSound();
+    setTimeout(()=>js.classList.remove("show"),950);
+    showMessage("NÓ ĐANG Ở NGAY SAU BẠN!",1200);
+  }
 }
 
 function animate(){
@@ -447,9 +520,9 @@ function reset(){
   updateUI();
 }
 document.getElementById("startBtn").addEventListener("click",()=>{
-  gameStarted=true;document.getElementById("start").style.display="none";reset();
+  gameStarted=true;document.getElementById("start").style.display="none";initAudio();reset();
 });
-document.getElementById("restartBtn").addEventListener("click",()=>reset());
+document.getElementById("restartBtn").addEventListener("click",()=>{initAudio();reset();});
 
 addEventListener("resize",()=>{
   camera.aspect=innerWidth/innerHeight;
