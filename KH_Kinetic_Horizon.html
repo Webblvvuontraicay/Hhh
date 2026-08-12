@@ -41,6 +41,7 @@ button.secondary{background:#15182b}
     <button id="playBtn">▶ PLAY</button>
     <button id="levelsBtn">◈ LEVELS</button>
     <button id="profileBtn" class="secondary">★ PROFILE</button>
+    <button id="skinsBtn" class="secondary">◈ SKINS</button>
     <button id="settingsBtn" class="secondary">⚙ SETTINGS</button>
   </div>
 </div>
@@ -60,6 +61,15 @@ button.secondary{background:#15182b}
     <div class="stat"><span>Best progress</span><b id="statBest">0%</b></div>
     <div class="stat"><span>Coins</span><b id="statCoins">0</b></div>
     <button id="profileBack" class="secondary">BACK</button>
+  </div>
+</div>
+
+<div id="skins" class="screen hidden">
+  <div class="panel">
+    <h2>◈ SKINS</h2>
+    <p style="color:#9aa6d8">Chọn hình dạng và màu sắc cho nhân vật.</p>
+    <div id="skinGrid" class="levelGrid"></div>
+    <button id="skinsBack" class="secondary">BACK</button>
   </div>
 </div>
 
@@ -101,15 +111,15 @@ addEventListener("resize",resize);resize();
 const levels=[
  {name:"FIRST HORIZON",speed:310,length:5200,bg:["#0b1536","#080918"],color:"#35e5ff",unlock:0,
   platforms:[[0,470,900],[1040,470,620],[1850,430,600],[2580,470,820],[3560,420,700],[4380,470,820]],
-  spikes:[720,790,1210,1270,1990,2050,2300,2700,2760,3310,3670,3730,4100,4450,4510,4800],
-  blocks:[[950,400,55,70],[1600,390,55,80],[2490,380,60,90],[3420,350,60,120],[4250,390,55,80]],
+  spikes:[440,810,1450,1960,2230,2730,3410,4110,4750,5560,5910],
+  blocks:[[590,340,65,110],[1190,330,65,100],[1800,280,65,110],[2510,350,65,120],[3190,270,70,110],[3970,350,65,120],[4560,290,70,110],[5400,340,65,120]],[1320,340,65,70],[1950,300,70,90],[2700,350,60,120],[3450,320,70,80],[5050,330,65,90]],[1600,390,55,80],[2490,380,60,90],[3420,350,60,120],[4250,390,55,80]],[1600,390,55,80],[2490,380,60,90],[3420,350,60,120],[4250,390,55,80]],
   coins:[520,1120,1510,2020,2400,2920,3350,3820,4300,4680]},
- {name:"NEON RUSH",speed:350,length:5700,bg:["#26082f","#070718"],color:"#ff4fd8",unlock:1,
+ {name:"NEON RUSH",speed:330,length:5700,bg:["#26082f","#070718"],color:"#ff4fd8",unlock:1,
   platforms:[[0,470,650],[800,410,500],[1450,470,500],[2070,390,650],[2860,470,520],[3560,400,700],[4380,470,650],[5150,420,650]],
   spikes:[510,570,890,1180,1530,1590,2160,2220,2450,2930,3000,3650,3710,3970,4450,4510,5250,5320],
   blocks:[[690,330,65,80],[1320,340,65,70],[1950,300,70,90],[2700,350,60,120],[3450,320,70,80],[5050,330,65,90]],
   coins:[360,900,1260,1510,2260,2640,3180,3680,4200,4760,5360]},
- {name:"DARK CIRCUIT",speed:385,length:6200,bg:["#061f20","#05050d"],color:"#54ff9b",unlock:2,
+ {name:"DARK CIRCUIT",speed:355,length:6200,bg:["#061f20","#05050d"],color:"#54ff9b",unlock:2,
   platforms:[[0,470,560],[700,430,520],[1320,470,450],[1880,390,600],[2600,470,500],[3260,380,650],[4050,470,450],[4650,400,700],[5500,470,700]],
   spikes:[430,780,840,1420,1480,1940,2000,2230,2700,2760,3380,3440,4100,4160,4740,4800,5550,5610,5900],
   blocks:[[590,340,65,130],[1190,330,65,100],[1800,280,65,110],[2510,350,65,120],[3190,270,70,110],[3970,350,65,120],[4560,290,70,110],[5400,340,65,120]],
@@ -118,6 +128,15 @@ const levels=[
 
 let save=JSON.parse(localStorage.getItem("KH_SAVE")||'{"unlocked":1,"completed":0,"best":[0,0,0],"coins":0}');
 let soundOn=true,shakeOn=true,game=null,audio=null;
+const skins=[
+ {name:"CYAN",color:"#35e5ff",shape:"square",cost:0},
+ {name:"NEON",color:"#ff4fd8",shape:"square",cost:10},
+ {name:"LIME",color:"#54ff9b",shape:"square",cost:20},
+ {name:"GOLD",color:"#ffe45c",shape:"diamond",cost:35},
+ {name:"VOID",color:"#a86cff",shape:"circle",cost:50},
+ {name:"FIRE",color:"#ff6535",shape:"triangle",cost:75}
+];
+save.skin=save.skin||0; save.skinOwned=save.skinOwned||[0];
 
 function saveData(){localStorage.setItem("KH_SAVE",JSON.stringify(save))}
 function show(id){document.querySelectorAll(".screen").forEach(x=>x.classList.add("hidden"));document.getElementById(id).classList.remove("hidden")}
@@ -176,9 +195,9 @@ function update(dt){
  }
  for(let i=0;i<L.spikes.length;i++){
    const sx=L.spikes[i];
-   if(Math.abs(game.x-sx)<23){
+   if(Math.abs(game.x-sx)<24){
      const platform=nearestPlatform(sx);
-     if(platform && game.y+25>platform[1]-40){die();return}
+     if(platform && game.y+24>platform[1]-48){die();return}
    }
  }
  if(game.y>H+200){die();return}
@@ -274,10 +293,21 @@ function drawCoin(x,p,color){
  if(!p)return;const y=p[1]-72;ctx.beginPath();ctx.arc(x,y,14,0,Math.PI*2);ctx.strokeStyle="#ffe45c";ctx.lineWidth=5;ctx.shadowColor="#ffe45c";ctx.shadowBlur=15;ctx.stroke();ctx.shadowBlur=0;
 }
 function drawPlayer(x,y,color,a){
+ const sk=skins[save.skin]||skins[0]; color=sk.color||color;
  ctx.globalAlpha=a;ctx.save();ctx.translate(x,y);ctx.rotate(game&&game.ground?0:game.vy*.0007);
- ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=20;ctx.fillRect(-22,-25,44,44);ctx.shadowBlur=0;
- ctx.fillStyle="#06101c";ctx.fillRect(-9,-12,7,7);ctx.fillRect(4,-12,7,7);
- ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.strokeRect(-22,-25,44,44);
+ ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=20;
+ if(sk.shape==="circle"){ctx.beginPath();ctx.arc(0,-3,23,0,Math.PI*2);ctx.fill()}
+ else if(sk.shape==="diamond"){ctx.rotate(Math.PI/4);ctx.fillRect(-17,-17,34,34)}
+ else if(sk.shape==="triangle"){ctx.beginPath();ctx.moveTo(0,-27);ctx.lineTo(25,20);ctx.lineTo(-25,20);ctx.closePath();ctx.fill()}
+ else{ctx.fillRect(-22,-25,44,44)}
+ ctx.shadowBlur=0;ctx.fillStyle="#06101c";
+ if(sk.shape==="triangle"){ctx.fillRect(-10,-7,6,6);ctx.fillRect(4,-7,6,6)}
+ else{ctx.fillRect(-9,-12,7,7);ctx.fillRect(4,-12,7,7)}
+ ctx.strokeStyle="#fff";ctx.lineWidth=2;
+ if(sk.shape==="circle"){ctx.beginPath();ctx.arc(0,-3,23,0,Math.PI*2);ctx.stroke()}
+ else if(sk.shape==="diamond"){ctx.rotate(-Math.PI/4);ctx.strokeRect(-22,-25,44,44)}
+ else if(sk.shape==="triangle"){ctx.beginPath();ctx.moveTo(0,-27);ctx.lineTo(25,20);ctx.lineTo(-25,20);ctx.closePath();ctx.stroke()}
+ else ctx.strokeRect(-22,-25,44,44);
  ctx.restore();ctx.globalAlpha=1;
 }
 function loop(t){
@@ -300,6 +330,28 @@ document.getElementById("profileBtn").onclick=()=>{
  document.getElementById("statBest").textContent=Math.max(...save.best,0)+"%";
  document.getElementById("statCoins").textContent=save.coins;show("profile")
 };
+
+document.getElementById("skinsBtn").onclick=()=>{
+ const grid=document.getElementById("skinGrid");grid.innerHTML="";
+ skins.forEach((sk,i)=>{
+   const b=document.createElement("button");
+   const owned=save.skinOwned.includes(i);
+   b.style.borderColor=sk.color+"99";
+   b.innerHTML=`<span style="font-size:28px;color:${sk.color}">◆</span><br>${sk.name}<small>${i===save.skin?"EQUIPPED":owned?"OWNED":`🪙 ${sk.cost}`}</small>`;
+   b.onclick=()=>{
+     if(!save.skinOwned.includes(i)){
+       if(save.coins<sk.cost){toast("Chưa đủ coin!");return}
+       save.coins-=sk.cost;save.skinOwned.push(i);
+     }
+     save.skin=i;saveData();toast("Đã trang bị "+sk.name);document.getElementById("skinsBtn").blur();
+     document.querySelectorAll("#skinGrid button").forEach((x,j)=>x.querySelector("small").textContent=j===save.skin?"EQUIPPED":save.skinOwned.includes(j)?"OWNED":`🪙 ${skins[j].cost}`);
+   };
+   grid.appendChild(b);
+ });
+ show("skins")
+};
+document.getElementById("skinsBack").onclick=()=>show("menu");
+
 document.getElementById("settingsBtn").onclick=()=>show("settings");
 document.getElementById("levelsBack").onclick=()=>show("menu");
 document.getElementById("profileBack").onclick=()=>show("menu");
