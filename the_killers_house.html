@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>The Killer's House - Horror Escape</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;font-family:Arial,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#ui{position:fixed;inset:0;pointer-events:none;color:#fff}
+#crosshair{position:absolute;left:50%;top:50%;width:10px;height:10px;transform:translate(-50%,-50%);border:2px solid rgba(255,255,255,.8);border-radius:50%;box-shadow:0 0 5px #000}
+#hint{position:absolute;left:50%;bottom:18%;transform:translateX(-50%);background:rgba(0,0,0,.65);padding:9px 14px;border-radius:10px;font-size:14px;display:none;text-align:center}
+#status{position:absolute;left:12px;top:12px;font-size:14px;text-shadow:0 2px 4px #000;line-height:1.5}
+#objective{position:absolute;right:12px;top:12px;text-align:right;font-size:13px;text-shadow:0 2px 4px #000;max-width:230px}
+#danger{position:absolute;inset:0;background:radial-gradient(circle,transparent 35%,rgba(160,0,0,.0) 60%,rgba(160,0,0,.8));opacity:0;transition:opacity .15s}
+#message{position:absolute;left:50%;top:15%;transform:translateX(-50%);font-weight:bold;font-size:18px;text-align:center;text-shadow:0 2px 5px #000;max-width:90%}
+#start,#end{position:fixed;inset:0;background:radial-gradient(circle at center,#222 0,#050505 55%,#000 100%);display:flex;align-items:center;justify-content:center;z-index:20;color:white;text-align:center}
+.panel{width:min(92vw,500px);padding:28px;border:1px solid #444;border-radius:18px;background:rgba(8,8,8,.92);box-shadow:0 0 40px rgba(0,0,0,.8)}
+h1{margin:0 0 8px;font-size:32px;letter-spacing:2px}
+p{color:#ccc;line-height:1.5}
+button{border:0;border-radius:12px;padding:13px 22px;background:#eee;color:#111;font-weight:bold;font-size:16px}
+#end{display:none}
+#joystick{position:absolute;left:22px;bottom:28px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.09);border:2px solid rgba(255,255,255,.18);pointer-events:auto}
+#stick{position:absolute;width:58px;height:58px;left:36px;top:36px;border-radius:50%;background:rgba(255,255,255,.25);border:2px solid rgba(255,255,255,.35)}
+.action{position:absolute;pointer-events:auto;border-radius:50%;width:62px;height:62px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.25);color:white;font-size:12px}
+#interact{right:24px;bottom:105px}
+#run{right:102px;bottom:30px}
+#flash{right:24px;bottom:30px}
+#lookZone{position:absolute;right:0;top:0;width:62%;height:70%;pointer-events:auto}
+#instructions{font-size:12px;color:#aaa}
+</style>
+</head>
+<body>
+<div id="start">
+  <div class="panel">
+    <h1>THE KILLER'S HOUSE</h1>
+    <p>Bạn tỉnh dậy trong một căn nhà bị khóa. Tìm <b>chìa khóa</b>, mở cửa thoát và tránh tên sát nhân.</p>
+    <p id="instructions">iPad/điện thoại: joystick trái để đi • kéo màn hình bên phải để nhìn • TƯƠNG TÁC để nhặt/mở • CHẠY để chạy • ĐÈN để bật/tắt.</p>
+    <button id="startBtn">BẮT ĐẦU</button>
+  </div>
+</div>
+
+<div id="end">
+  <div class="panel">
+    <h1 id="endTitle">BỊ BẮT</h1>
+    <p id="endText">Tên sát nhân đã tìm thấy bạn.</p>
+    <button id="restartBtn">CHƠI LẠI</button>
+  </div>
+</div>
+
+<div id="ui">
+  <div id="danger"></div>
+  <div id="crosshair"></div>
+  <div id="status">❤️ 100<br>🔑 Chìa khóa: 0/1<br>🔋 Pin: 100%</div>
+  <div id="objective">MỤC TIÊU<br>Đi tìm chìa khóa và thoát khỏi cửa chính.</div>
+  <div id="message"></div>
+  <div id="hint"></div>
+  <div id="joystick"><div id="stick"></div></div>
+  <div id="lookZone"></div>
+  <button class="action" id="interact">TƯƠNG TÁC</button>
+  <button class="action" id="run">CHẠY</button>
+  <button class="action" id="flash">ĐÈN</button>
+</div>
+
+<script type="module">
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020202);
+scene.fog = new THREE.FogExp2(0x050505, 0.045);
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, .05, 80);
+camera.rotation.order = "YXZ";
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const clock = new THREE.Clock();
+const raycaster = new THREE.Raycaster();
+
+const player = {
+  pos:new THREE.Vector3(0,1.65,7),
+  yaw:Math.PI,
+  pitch:0,
+  health:100,
+  key:false,
+  battery:100,
+  flashlight:true,
+  running:false,
+  dead:false
+};
+
+const keys = {};
+const move = {x:0,y:0};
+let lookPointer=null, lastLookX=0,lastLookY=0;
+let interactCooldown=0;
+let messageTimer=0;
+let gameStarted=false;
+
+const solids=[];
+const interactables=[];
+const enemy={pos:new THREE.Vector3(0,1,0), yaw:0, state:"patrol", target:null, speed:1.35, alert:0, attack:0};
+const patrol=[new THREE.Vector3(-5,1,5),new THREE.Vector3(5,1,4),new THREE.Vector3(5,1,-4),new THREE.Vector3(-4,1,-5)];
+let patrolIndex=0;
+
+function mat(color,rough=1){
+  return new THREE.MeshStandardMaterial({color,roughness:rough});
+}
+const wallMat=mat(0x303030), floorMat=mat(0x202020), woodMat=mat(0x4b2c1c), metalMat=mat(0x555555), redMat=mat(0x6b1111);
+
+function box(name,x,y,z,sx,sy,sz,material=wallMat,solid=true){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);
+  m.name=name;m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;
+  scene.add(m); if(solid) solids.push({mesh:m,half:new THREE.Vector3(sx/2,sy/2,sz/2)});
+  return m;
+}
+
+function floor(x,z,sx,sz){
+  const m=box("floor",x,-.15,z,sx,.3,sz,floorMat,false);
+  return m;
+}
+
+floor(0,0,20,20);
+
+/* Outer walls */
+box("wall",-10,2,0,.4,4,20);
+box("wall",10,2,0,.4,4,20);
+box("wall",0,2,-10,20,.4,.4);
+box("wall",-6,2,10,8,.4,.4);
+box("wall",6,2,10,8,.4,.4);
+
+/* Interior walls and rooms */
+box("wall",-6,2,5,.35,4,10);
+box("wall",6,2,5,.35,4,10);
+box("wall",0,2,-5,12,.35,.35);
+box("wall",-8,2,0,4,.35,.35);
+box("wall",8,2,0,4,.35,.35);
+box("wall",-3,2,-2,6,.35,.35);
+box("wall",3,2,-2,6,.35,.35);
+
+/* Door openings are left in selected walls by designing walls around them */
+solids.length=0;
+/* Rebuild collision list excluding visual floor */
+for(const o of scene.children){
+  if(o.isMesh && o.name==="wall"){
+    const b=new THREE.Box3().setFromObject(o);
+    const c=b.getCenter(new THREE.Vector3());
+    const s=b.getSize(new THREE.Vector3());
+    solids.push({mesh:o,half:s.multiplyScalar(.5)});
+  }
+}
+
+/* Main exit door */
+const exitDoor=box("exitDoor",0,1.9,9.82,2.8,3.6,.28,woodMat,true);
+exitDoor.userData={type:"exit",open:false};
+interactables.push(exitDoor);
+
+/* Locked interior door */
+const lockedDoor=box("lockedDoor",3.0,1.8,-4.82,2.0,3.4,.3,woodMat,true);
+lockedDoor.userData={type:"lockedDoor",open:false};
+interactables.push(lockedDoor);
+
+/* Key */
+const key=new THREE.Mesh(new THREE.TorusGeometry(.18,.055,10,24),new THREE.MeshStandardMaterial({color:0xffd33d,metalness:.7,roughness:.25}));
+key.rotation.x=Math.PI/2; key.position.set(-4.2,.65,-6.6); key.castShadow=true;
+scene.add(key);
+key.userData={type:"key"};
+interactables.push(key);
+
+/* Small furniture */
+box("table",-4,.65,3.5,2.2,1.3,1.1,woodMat,true);
+box("cabinet",5,.9,-7,1.5,1.8,1,woodMat,true);
+box("bed",-7,.55,-6,3.5,1.1,5,woodMat,true);
+box("crate",6,.6,6,1.6,1.2,1.6,woodMat,true);
+
+/* Blood-like decorative marks */
+for(let i=0;i<10;i++){
+  const g=new THREE.Mesh(new THREE.PlaneGeometry(.25+Math.random()*.6,.15+Math.random()*.5),redMat);
+  g.rotation.x=-Math.PI/2;g.position.set((Math.random()-.5)*15,.012,(Math.random()-.5)*15);
+  scene.add(g);
+}
+
+/* Lighting */
+scene.add(new THREE.AmbientLight(0x303030,.32));
+const ceiling=new THREE.PointLight(0xffd6aa,1.0,10);
+ceiling.position.set(0,3.4,2);ceiling.castShadow=true;scene.add(ceiling);
+const redLight=new THREE.PointLight(0xaa0000,1.5,8);
+redLight.position.set(7,2.5,-7);scene.add(redLight);
+
+const flashlight=new THREE.SpotLight(0xffffff,2.2,18,Math.PI/7,.65,1.5);
+flashlight.castShadow=true;
+flashlight.position.set(0,0,0);
+scene.add(flashlight);
+scene.add(flashlight.target);
+
+/* Enemy model */
+const enemyGroup=new THREE.Group();
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,1.05,6,12),mat(0x171717));
+body.position.y=1.05;body.castShadow=true;enemyGroup.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),mat(0x777777));
+head.position.y=1.85;head.castShadow=true;enemyGroup.add(head);
+const eyeMat=new THREE.MeshBasicMaterial({color:0xff1111});
+for(const x of [-.12,.12]){
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.045,8,8),eyeMat);
+  eye.position.set(x,1.88,.31);enemyGroup.add(eye);
+}
+const armMat=mat(0x101010);
+for(const x of [-.55,.55]){
+  const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.11,.75,5,8),armMat);
+  arm.position.set(x,1.05,0);arm.rotation.z=x>0?-0.12:0.12;enemyGroup.add(arm);
+}
+enemyGroup.position.copy(enemy.pos);
+scene.add(enemyGroup);
+
+function showMessage(t,ms=1800){
+  const el=document.getElementById("message");
+  el.textContent=t;messageTimer=ms;
+}
+function updateUI(){
+  document.getElementById("status").innerHTML=
+    `❤️ ${Math.max(0,Math.round(player.health))}<br>🔑 Chìa khóa: ${player.key?1:0}/1<br>🔋 Pin: ${Math.max(0,Math.round(player.battery))}%`;
+  const obj=document.getElementById("objective");
+  obj.innerHTML=player.key
+    ?"MỤC TIÊU<br><b>Quay lại cửa chính và TƯƠNG TÁC để thoát.</b>"
+    :"MỤC TIÊU<br>Tìm chiếc chìa khóa màu vàng trong căn nhà.";
+}
+function distanceXZ(a,b){
+  const dx=a.x-b.x,dz=a.z-b.z;return Math.hypot(dx,dz);
+}
+function blocked(pos,r=.28){
+  for(const s of solids){
+    const c=s.mesh.position,h=s.half;
+    if(Math.abs(pos.x-c.x)<h.x+r && Math.abs(pos.y-c.y)<h.y+r && Math.abs(pos.z-c.z)<h.z+r) return true;
+  }
+  return false;
+}
+function movePlayer(dx,dz){
+  const sin=Math.sin(player.yaw),cos=Math.cos(player.yaw);
+  const wx=dx*cos + dz*sin;
+  const wz=-dx*sin + dz*cos;
+  const next=player.pos.clone();
+  next.x+=wx; if(!blocked(next,.3)) player.pos.x=next.x;
+  next.copy(player.pos); next.z+=wz; if(!blocked(next,.3)) player.pos.z=next.z;
+  player.pos.x=THREE.MathUtils.clamp(player.pos.x,-9.4,9.4);
+  player.pos.z=THREE.MathUtils.clamp(player.pos.z,-9.4,9.4);
+}
+function canInteract(obj){
+  return obj && distanceXZ(player.pos,obj.position)<2.1;
+}
+function interact(){
+  if(player.dead||interactCooldown>0)return;
+  interactCooldown=.25;
+  let best=null,bestD=99;
+  for(const o of interactables){
+    if(!o.visible)continue;
+    const d=distanceXZ(player.pos,o.position);
+    if(d<bestD){best=o;bestD=d}
+  }
+  if(!best || bestD>2.1){showMessage("Không có gì để tương tác.");return}
+  const type=best.userData.type;
+  if(type==="key"){
+    player.key=true;best.visible=false;showMessage("Bạn đã nhặt được chìa khóa!");
+    updateUI(); return;
+  }
+  if(type==="lockedDoor"){
+    if(!best.userData.open){
+      best.userData.open=true;best.visible=false;
+      const idx=solids.findIndex(s=>s.mesh===best);if(idx>=0)solids.splice(idx,1);
+      showMessage("Cánh cửa đã mở.");
+    }
+    return;
+  }
+  if(type==="exit"){
+    if(!player.key){showMessage("Cửa chính bị khóa. Bạn cần chìa khóa!");return}
+    win();
+  }
+}
+function win(){
+  player.dead=true;
+  document.getElementById("endTitle").textContent="BẠN ĐÃ THOÁT";
+  document.getElementById("endText").textContent="Bạn mở được cửa chính và chạy khỏi căn nhà trước khi tên sát nhân bắt kịp.";
+  document.getElementById("end").style.display="flex";
+}
+function lose(){
+  if(player.dead)return;
+  player.dead=true;
+  document.getElementById("endTitle").textContent="BỊ BẮT";
+  document.getElementById("endText").textContent="Tên sát nhân đã tìm thấy bạn.";
+  document.getElementById("end").style.display="flex";
+}
+function enemyUpdate(dt){
+  if(player.dead)return;
+  const d=distanceXZ(enemy.pos,player.pos);
+  const playerSpeed=player.running?3.7:2.15;
+
+  if(d<4.5){
+    enemy.state="chase";enemy.target=player.pos.clone();enemy.alert=Math.min(1,enemy.alert+dt*2);
+  }else if(enemy.state==="chase" && d>9){
+    enemy.state="patrol";enemy.alert=0;
+  }
+
+  if(enemy.state==="patrol"){
+    const p=patrol[patrolIndex];
+    const dist=distanceXZ(enemy.pos,p);
+    if(dist<.5)patrolIndex=(patrolIndex+1)%patrol.length;
+    else seek(enemy.pos,p,enemy.speed,dt);
+  }else{
+    seek(enemy.pos,player.pos,2.0+(player.running?1.0:0),dt);
+  }
+
+  const targetYaw=Math.atan2(player.pos.x-enemy.pos.x,player.pos.z-enemy.pos.z);
+  enemy.yaw=THREE.MathUtils.lerp(enemy.yaw,targetYaw,.08);
+  enemyGroup.position.copy(enemy.pos);
+  enemyGroup.rotation.y=enemy.yaw;
+
+  const chase=d<7;
+  document.getElementById("danger").style.opacity=chase?Math.min(.75,(7-d)/4):0;
+
+  if(d<1.25){
+    player.health-=28*dt;
+    if(player.health<=0)lose();
+  }
+  updateUI();
+}
+function seek(from,to,speed,dt){
+  const dx=to.x-from.x,dz=to.z-from.z;
+  const len=Math.hypot(dx,dz)||1;
+  const step=speed*dt;
+  const nx=from.x+dx/len*step,nz=from.z+dz/len*step;
+  if(!blocked(new THREE.Vector3(nx,1,nz),.38)){from.x=nx;from.z=nz}
+  else{
+    const nx2=from.x+(-dz/len)*step,nz2=from.z+(dx/len)*step;
+    if(!blocked(new THREE.Vector3(nx2,1,nz2),.38)){from.x=nx2;from.z=nz2}
+  }
+}
+
+/* Touch controls */
+const joystick=document.getElementById("joystick"),stick=document.getElementById("stick");
+let joyId=null;
+function setJoy(e){
+  const r=joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  let x=e.clientX-cx,y=e.clientY-cy;
+  const max=45,len=Math.hypot(x,y);
+  if(len>max){x=x/len*max;y=y/len*max}
+  stick.style.transform=`translate(${x}px,${y}px)`;
+  move.x=x/max; move.y=y/max;
+}
+joystick.addEventListener("pointerdown",e=>{joyId=e.pointerId;joystick.setPointerCapture(joyId);setJoy(e)});
+joystick.addEventListener("pointermove",e=>{if(e.pointerId===joyId)setJoy(e)});
+joystick.addEventListener("pointerup",e=>{if(e.pointerId===joyId){joyId=null;move.x=0;move.y=0;stick.style.transform="translate(0,0)"}});
+joystick.addEventListener("pointercancel",e=>{joyId=null;move.x=0;move.y=0;stick.style.transform="translate(0,0)"});
+
+const lookZone=document.getElementById("lookZone");
+lookZone.addEventListener("pointerdown",e=>{
+  lookPointer=e.pointerId;lastLookX=e.clientX;lastLookY=e.clientY;lookZone.setPointerCapture(lookPointer);
+});
+lookZone.addEventListener("pointermove",e=>{
+  if(e.pointerId!==lookPointer||!gameStarted||player.dead)return;
+  const dx=e.clientX-lastLookX,dy=e.clientY-lastLookY;
+  lastLookX=e.clientX;lastLookY=e.clientY;
+  player.yaw-=dx*.006;
+  player.pitch-=dy*.005;
+  player.pitch=THREE.MathUtils.clamp(player.pitch,-1.35,1.35);
+});
+lookZone.addEventListener("pointerup",()=>lookPointer=null);
+lookZone.addEventListener("pointercancel",()=>lookPointer=null);
+
+document.getElementById("interact").addEventListener("pointerdown",interact);
+let runHold=false;
+const runBtn=document.getElementById("run");
+runBtn.addEventListener("pointerdown",()=>runHold=true);
+runBtn.addEventListener("pointerup",()=>runHold=false);
+runBtn.addEventListener("pointercancel",()=>runHold=false);
+document.getElementById("flash").addEventListener("pointerdown",()=>{
+  if(player.battery>0)player.flashlight=!player.flashlight;
+});
+
+addEventListener("keydown",e=>{
+  keys[e.key.toLowerCase()]=true;
+  if(e.key.toLowerCase()==="e")interact();
+  if(e.key.toLowerCase()==="f"&&player.battery>0)player.flashlight=!player.flashlight;
+  if(e.key==="Shift")player.running=true;
+});
+addEventListener("keyup",e=>{keys[e.key.toLowerCase()]=false;if(e.key==="Shift")player.running=false});
+
+function updatePlayer(dt){
+  if(player.dead)return;
+  player.running=runHold||keys["shift"];
+  let x=move.x,y=move.y;
+  if(keys["a"])x-=1;if(keys["d"])x+=1;if(keys["w"])y-=1;if(keys["s"])y+=1;
+  const len=Math.hypot(x,y);if(len>1){x/=len;y/=len}
+  const speed=player.running?3.7:2.15;
+  movePlayer(x*speed*dt,y*speed*dt);
+
+  if(player.flashlight){
+    player.battery=Math.max(0,player.battery-dt*.8);
+    if(player.battery<=0)player.flashlight=false;
+  }
+  camera.position.copy(player.pos);
+  camera.rotation.set(player.pitch,player.yaw,0);
+  flashlight.position.copy(player.pos);
+  const dir=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  flashlight.target.position.copy(player.pos).add(dir.multiplyScalar(8));
+
+  const nearest=interactables
+    .filter(o=>o.visible)
+    .sort((a,b)=>distanceXZ(player.pos,a.position)-distanceXZ(player.pos,b.position))[0];
+  const hint=document.getElementById("hint");
+  if(nearest && distanceXZ(player.pos,nearest.position)<2.1){
+    const t=nearest.userData.type;
+    hint.style.display="block";
+    hint.textContent=t==="key"?"TƯƠNG TÁC • Nhặt chìa khóa":t==="exit"?"TƯƠNG TÁC • Mở cửa thoát":"TƯƠNG TÁC • Mở cửa";
+  }else hint.style.display="none";
+  updateUI();
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  if(gameStarted){
+    interactCooldown=Math.max(0,interactCooldown-dt);
+    updatePlayer(dt);
+    enemyUpdate(dt);
+    if(messageTimer>0){
+      messageTimer-=dt*1000;
+      if(messageTimer<=0)document.getElementById("message").textContent="";
+    }
+  }
+  renderer.render(scene,camera);
+}
+animate();
+
+function reset(){
+  player.pos.set(0,1.65,7);player.yaw=Math.PI;player.pitch=0;player.health=100;
+  player.key=false;player.battery=100;player.flashlight=true;player.running=false;player.dead=false;
+  enemy.pos.set(0,1,0);enemy.state="patrol";patrolIndex=0;
+  key.visible=true;lockedDoor.visible=true;lockedDoor.userData.open=false;
+  if(!solids.some(s=>s.mesh===lockedDoor))solids.push({mesh:lockedDoor,half:new THREE.Vector3(1,.85,.15)});
+  exitDoor.visible=true;
+  document.getElementById("end").style.display="none";
+  document.getElementById("message").textContent="";
+  updateUI();
+}
+document.getElementById("startBtn").addEventListener("click",()=>{
+  gameStarted=true;document.getElementById("start").style.display="none";reset();
+});
+document.getElementById("restartBtn").addEventListener("click",()=>reset());
+
+addEventListener("resize",()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
